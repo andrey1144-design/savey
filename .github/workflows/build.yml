@@ -1,0 +1,40 @@
+name: Build IPA
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack project
+        run: unzip -q "$(ls *.zip | head -n 1)" -d project
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: project
+        run: xcodegen generate
+
+      - name: Build (without signing)
+        working-directory: project
+        run: |
+          xcodebuild -project Savey.xcodeproj -scheme Savey \
+            -configuration Release -sdk iphoneos -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Pack IPA
+        working-directory: project
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Savey.app Payload/
+          zip -r Savey.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Savey-ipa
+          path: project/Savey.ipa
