@@ -20,12 +20,42 @@ jobs:
         run: xcodegen generate
 
       - name: Build (without signing)
+        id: build
+        continue-on-error: true
         working-directory: project
         run: |
+          set -o pipefail
           xcodebuild -project Savey.xcodeproj -scheme Savey \
             -configuration Release -sdk iphoneos -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build
+            build 2>&1 | tee build.log
+
+      - name: Summary of problems
+        if: always()
+        working-directory: project
+        run: |
+          {
+            echo "## Build: ${{ steps.build.outcome }}"
+            echo "### Error lines"
+            echo '```'
+            (grep -E "error:|fatal error|failed|Stack dump|BUILD FAILED" build.log | sort -u | head -40) || true
+            echo '```'
+            echo "### Last 60 lines"
+            echo '```'
+            tail -n 60 build.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: project/build.log
+
+      - name: Stop if build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Pack IPA
         working-directory: project
